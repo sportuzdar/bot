@@ -24,7 +24,24 @@ export const sourceDefinitionSchema = z.object({
   approvedAt: z.string().datetime({ offset: true }).nullable(),
   enabled: z.boolean().default(false),
   notes: z.string(),
+  /** JSON-LD only: same-host detail links to follow from the list pages. */
+  detailLinkPattern: z
+    .string()
+    .min(1)
+    .max(200)
+    .refine(isCompilableRegex, "must be a valid regular expression")
+    .optional(),
+  maxDetailLinks: z.number().int().positive().max(100).optional(),
 });
+
+function isCompilableRegex(value: string): boolean {
+  try {
+    new RegExp(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export type SourceDefinition = z.infer<typeof sourceDefinitionSchema>;
 
 export function isSourceEligible(source: SourceDefinition): boolean {
@@ -62,6 +79,14 @@ export function toEngineSource(source: SourceDefinition): SourceConfig {
     adapter:
       source.adapter === "ical"
         ? createIcalAdapter(source.startUrls)
-        : createJsonLdAdapter({ listUrls: source.startUrls }),
+        : createJsonLdAdapter({
+            listUrls: source.startUrls,
+            ...(source.detailLinkPattern
+              ? {
+                  detailLinkPattern: new RegExp(source.detailLinkPattern),
+                  maxDetailLinks: source.maxDetailLinks ?? 20,
+                }
+              : {}),
+          }),
   };
 }

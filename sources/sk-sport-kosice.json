@@ -1,0 +1,18 @@
+{
+  "id": "sk-sport-kosice",
+  "name": "Šport Košice – Mesto Košice fandí športu",
+  "country": "SK",
+  "tier": "green",
+  "adapter": "ical",
+  "startUrls": ["https://www.sportkosice.sk/podujatie/?ical=1"],
+  "allowedHosts": ["www.sportkosice.sk"],
+  "maxPages": 1,
+  "minDelayMs": 3000,
+  "termsUrl": "https://www.sportkosice.sk/pravna-zodpovednost-2/",
+  "termsCheckedAt": "2026-12-16",
+  "robotsCheckedAt": "2026-12-16",
+  "approvedBy": "Dalibor Hahn",
+  "approvedAt": "2026-12-17T00:00:00+01:00",
+  "enabled": true,
+  "notes": "City of Košice sports portal (WordPress The Events Calendar). Terms allow linking; the city claims copyright on texts and photos, so we keep facts only and link back. Feed works but had no future events on 2026-12-16 (129 events posted in 2025)."
+}

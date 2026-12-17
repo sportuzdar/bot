@@ -53,3 +53,25 @@ test("enabled defaults to false", () => {
   const { enabled: _, ...withoutEnabled } = approved;
   assert.equal(sourceDefinitionSchema.parse(withoutEnabled).enabled, false);
 });
+
+test("detailLinkPattern must be a valid, bounded regex", () => {
+  assert.equal(
+    sourceDefinitionSchema.safeParse({
+      ...approved,
+      adapter: "jsonld",
+      detailLinkPattern: "/podujatie/[a-z0-9-]+/?$",
+      maxDetailLinks: 30,
+    }).success,
+    true,
+  );
+  assert.equal(
+    sourceDefinitionSchema.safeParse({ ...approved, detailLinkPattern: "(" })
+      .success,
+    false,
+  );
+  assert.equal(
+    sourceDefinitionSchema.safeParse({ ...approved, maxDetailLinks: 101 })
+      .success,
+    false,
+  );
+});

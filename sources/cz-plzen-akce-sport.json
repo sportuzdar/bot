@@ -1,0 +1,20 @@
+{
+  "id": "cz-plzen-akce-sport",
+  "name": "Plzeň – akce.plzen.eu (téma sport)",
+  "country": "CZ",
+  "tier": "green",
+  "adapter": "jsonld",
+  "startUrls": ["https://akce.plzen.eu/?theme=sport"],
+  "allowedHosts": ["akce.plzen.eu"],
+  "maxPages": 20,
+  "minDelayMs": 3000,
+  "detailLinkPattern": "^https://akce\\.plzen\\.eu/akce/[A-Za-z0-9_-]+/$",
+  "maxDetailLinks": 19,
+  "termsUrl": "https://akce.plzen.eu/",
+  "termsCheckedAt": "2026-12-16",
+  "robotsCheckedAt": "2026-12-16",
+  "approvedBy": "Dalibor Hahn",
+  "approvedAt": "2026-12-17T00:00:00+01:00",
+  "enabled": true,
+  "notes": "Official city event portal (municipality). Listing has no JSON-LD; detail pages carry one SportsEvent with startDate and Place/PostalAddress. Listing also mixes a few non-sport items: admin review rejects them. No terms page found; robots allows all. Verified 2026-12-16 by two independent agents."
+}
