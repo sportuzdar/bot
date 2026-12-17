@@ -1,0 +1,18 @@
+{
+  "id": "cz-beskydska-sedmicka",
+  "name": "IMOS Beskydská sedmička (SK K2 z.s.)",
+  "country": "CZ",
+  "tier": "green",
+  "adapter": "jsonld",
+  "startUrls": ["https://www.beskydskasedmicka.cz/"],
+  "allowedHosts": ["www.beskydskasedmicka.cz"],
+  "maxPages": 1,
+  "minDelayMs": 3000,
+  "termsUrl": "https://www.beskydskasedmicka.cz/gdpr/",
+  "termsCheckedAt": "2026-12-16",
+  "robotsCheckedAt": "2026-12-16",
+  "approvedBy": "Dalibor Hahn",
+  "approvedAt": "2026-12-17T00:00:00+01:00",
+  "enabled": true,
+  "notes": "Organizer's own site. One SportsEvent per year (2027-08-27, Třinec–Frenštát). /gdpr/ and /pravidla-zavodu/ contain no reuse restriction."
+}

@@ -1,0 +1,69 @@
+name: Daily crawl
+
+# Runs once a day and sends candidates of approved sources to the
+# sportuzdar.sk ingest endpoint. Every candidate lands as a submission that
+# an admin reviews; nothing publishes by itself. Only sources that are
+# enabled, approved and tier green are crawled (src/sources.ts).
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 04:17 CET / 05:17 CEST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the batches, send nothing"
+        type: boolean
+        default: true
+      source:
+        description: "Optional source id"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: crawler
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bot list
+      - name: Crawl and send
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          SOURCE: ${{ github.event_name == 'workflow_dispatch' && inputs.source || '' }}
+          CRAWLER_INGEST_URL: https://sportuzdar.sk/api/internal/crawler/ingest
+          CRAWLER_INGEST_TOKEN: ${{ secrets.SPORTUZDAR_CRAWLER_SECRET }}
+        run: |
+          args=(run)
+          if [ -n "$SOURCE" ]; then args+=(--source "$SOURCE"); fi
+          if [ "$DRY_RUN" = "true" ]; then
+            unset CRAWLER_INGEST_TOKEN
+            args+=(--dry-run --out batches.json)
+          elif [ -z "$CRAWLER_INGEST_TOKEN" ]; then
+            # Without the token the CLI would silently fall back to a dry run.
+            echo "::error::SPORTUZDAR_CRAWLER_SECRET is not set in the crawler environment"
+            exit 1
+          fi
+          pnpm bot "${args[@]}"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f batches.json ]; then
+            echo "Dry run: $(jq '[.[].candidates | length] | add // 0' batches.json) candidates in $(jq length batches.json) batches" >> "$GITHUB_STEP_SUMMARY"
+          fi
