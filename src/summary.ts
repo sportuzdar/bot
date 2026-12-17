@@ -1,0 +1,135 @@
+/**
+ * Per-source run summary: what each source fetched, parsed, rejected and
+ * emitted, and (on a real run) what the receiver did with it. Printed to
+ * stderr and, on GitHub Actions, appended to the job summary, so a silent
+ * source (0 events, robots block, fetch error) is visible after every run.
+ *
+ * Only counts and the engine's short error codes are printed — never
+ * candidate content, URLs with query strings, or tokens.
+ */
+
+import type { SourceReport } from "./engine/types.js";
+
+export interface IngestTotals {
+  batches: number;
+  failedBatches: number;
+  received: number;
+  created: number;
+  duplicate: number;
+  rejected: number;
+  lastFailureStatus?: number;
+}
+
+export interface SourceSummary {
+  report: SourceReport;
+  ingest?: IngestTotals;
+}
+
+export const MAX_ERRORS_SHOWN = 5;
+const MAX_ERROR_LENGTH = 80;
+
+export function emptyIngestTotals(): IngestTotals {
+  return {
+    batches: 0,
+    failedBatches: 0,
+    received: 0,
+    created: 0,
+    duplicate: 0,
+    rejected: 0,
+  };
+}
+
+/** Collapse repeated codes and strip anything that could break a table. */
+export function summarizeErrors(errors: string[]): string {
+  if (errors.length === 0) return "";
+  const counts = new Map<string, number>();
+  for (const raw of errors) {
+    const code = raw
+      .replace(/[\r\n|`<>]/g, " ")
+      .trim()
+      .slice(0, MAX_ERROR_LENGTH);
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  const parts = [...counts].map(([code, n]) =>
+    n > 1 ? `${code} ×${n}` : code,
+  );
+  const shown = parts.slice(0, MAX_ERRORS_SHOWN);
+  if (parts.length > shown.length)
+    shown.push(`+${parts.length - shown.length} more`);
+  return shown.join(", ");
+}
+
+/** A source needs attention when it produced nothing or failed to deliver. */
+export function needsAttention(row: SourceSummary): boolean {
+  return (
+    row.report.emitted === 0 ||
+    row.report.stoppedBecause === "error" ||
+    row.report.stoppedBecause === "robots" ||
+    (row.ingest?.failedBatches ?? 0) > 0
+  );
+}
+
+function ingestCell(row: SourceSummary): string {
+  const ingest = row.ingest;
+  if (!ingest) return "";
+  const base = `${ingest.created} new, ${ingest.duplicate} dup, ${ingest.rejected} rej`;
+  if (ingest.failedBatches === 0) return base;
+  const status = ingest.lastFailureStatus
+    ? ` (${ingest.lastFailureStatus})`
+    : "";
+  return `${base}, ${ingest.failedBatches}/${ingest.batches} batches failed${status}`;
+}
+
+export function formatSummaryText(
+  rows: SourceSummary[],
+  options: { dryRun: boolean },
+): string {
+  const lines = [
+    `Run summary (${options.dryRun ? "dry run" : "sent"}), ${rows.length} source(s):`,
+  ];
+  for (const row of rows) {
+    const r = row.report;
+    const ingest = ingestCell(row);
+    const errors = summarizeErrors(r.errors);
+    lines.push(
+      `${needsAttention(row) ? "!" : "-"} ${r.sourceId}: pages ${r.pagesFetched}, parsed ${r.candidatesParsed}, rejected ${r.rejected}, dup ${r.duplicates}, emitted ${r.emitted}, stop ${r.stoppedBecause}` +
+        (ingest ? `; ingest ${ingest}` : "") +
+        (errors ? `; errors ${errors}` : ""),
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export function formatSummaryMarkdown(
+  rows: SourceSummary[],
+  options: { dryRun: boolean },
+): string {
+  const header = options.dryRun
+    ? "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Errors |\n|---|---|---|---|---|---|---|---|---|"
+    : "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Ingest | Errors |\n|---|---|---|---|---|---|---|---|---|---|";
+  const body = rows.map((row) => {
+    const r = row.report;
+    const cells = [
+      needsAttention(row) ? "⚠️" : "✅",
+      `\`${r.sourceId}\``,
+      r.pagesFetched,
+      r.candidatesParsed,
+      r.rejected,
+      r.duplicates,
+      r.emitted,
+      r.stoppedBecause,
+      ...(options.dryRun ? [] : [ingestCell(row)]),
+      summarizeErrors(r.errors),
+    ];
+    return `| ${cells.join(" | ")} |`;
+  });
+  const emitted = rows.reduce((sum, row) => sum + row.report.emitted, 0);
+  const created = rows.reduce(
+    (sum, row) => sum + (row.ingest?.created ?? 0),
+    0,
+  );
+  const total = options.dryRun
+    ? `**Dry run:** ${emitted} candidates from ${rows.length} source(s), nothing sent.`
+    : `**Sent:** ${emitted} candidates from ${rows.length} source(s), ${created} new submissions.`;
+  return `### Crawl summary\n\n${total}\n\n${header}\n${body.join("\n")}\n`;
+}

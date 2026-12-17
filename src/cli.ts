@@ -1,13 +1,20 @@
-import { writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
   crawlerIngestResponseSchema,
   type CrawlerIngestRequest,
+  type CrawlerIngestResponse,
 } from "./contract/crawler.js";
 import { buildBatches } from "./engine/batch.js";
 import { safeCrawlerFetcher } from "./engine/fetcher.js";
 import { runCrawl } from "./engine/run.js";
 import { isSourceEligible, loadSources, toEngineSource } from "./sources.js";
+import {
+  emptyIngestTotals,
+  formatSummaryMarkdown,
+  formatSummaryText,
+  type SourceSummary,
+} from "./summary.js";
 
 /**
  * The bearer token may only ever be sent to the product's own hosts.
@@ -35,7 +42,7 @@ interface SendDeps {
 }
 
 export type SendResult =
-  | { ok: true; status: number }
+  | { ok: true; status: number; counts: CrawlerIngestResponse["counts"] }
   | { ok: false; status?: number; stopSource: boolean };
 
 export async function sendBatch(
@@ -76,8 +83,8 @@ export async function sendBatch(
         signal: AbortSignal.timeout(15_000),
       });
       if (response.ok) {
-        crawlerIngestResponseSchema.parse(await response.json());
-        return { ok: true, status: response.status };
+        const body = crawlerIngestResponseSchema.parse(await response.json());
+        return { ok: true, status: response.status, counts: body.counts };
       }
       if ([401, 403, 404, 422].includes(response.status)) {
         return { ok: false, status: response.status, stopSource: true };
@@ -148,10 +155,19 @@ async function runCommand(args: string[]): Promise<number> {
     );
   });
 
+  const summaries: SourceSummary[] = result.sources.map((sourceResult) => ({
+    report: sourceResult.report,
+    ingest: dryRun ? undefined : emptyIngestTotals(),
+  }));
+  const summaryById = new Map(
+    summaries.map((summary) => [summary.report.sourceId, summary]),
+  );
+
   if (dryRun) {
     const output = `${JSON.stringify(batches, null, 2)}\n`;
     if (options.out) await writeFile(options.out, output, "utf8");
     else process.stdout.write(output);
+    await reportSummary(summaries, true);
     return 0;
   }
 
@@ -161,12 +177,32 @@ async function runCommand(args: string[]): Promise<number> {
     process.env.CRAWLER_INGEST_ALLOWED_HOSTS,
   );
   for (const batch of batches) {
-    if (stopped.has(batch.source.id)) continue;
+    const ingest = summaryById.get(batch.source.id)?.ingest;
+    if (stopped.has(batch.source.id)) {
+      // Not sent because an earlier batch of this source hit a fatal error.
+      if (ingest) {
+        ingest.batches++;
+        ingest.failedBatches++;
+      }
+      continue;
+    }
     const sent = await sendBatch(batch, {
       url: ingestUrl,
       token: ingestToken,
       allowedHosts,
     });
+    if (ingest) {
+      ingest.batches++;
+      if (sent.ok) {
+        ingest.received += sent.counts.received;
+        ingest.created += sent.counts.created;
+        ingest.duplicate += sent.counts.duplicate;
+        ingest.rejected += sent.counts.rejected;
+      } else {
+        ingest.failedBatches++;
+        ingest.lastFailureStatus = sent.status;
+      }
+    }
     if (!sent.ok) {
       failed = true;
       process.stderr.write(
@@ -175,7 +211,29 @@ async function runCommand(args: string[]): Promise<number> {
       if (sent.stopSource) stopped.add(batch.source.id);
     }
   }
+  await reportSummary(summaries, false);
   return failed ? 1 : 0;
+}
+
+/** Summary goes to stderr (stdout may carry the dry-run JSON) and, on
+ * GitHub Actions, to the job summary. A summary write failure never fails
+ * the run. */
+async function reportSummary(
+  summaries: SourceSummary[],
+  dryRun: boolean,
+): Promise<void> {
+  process.stderr.write(formatSummaryText(summaries, { dryRun }));
+  const stepSummary = process.env.GITHUB_STEP_SUMMARY;
+  if (!stepSummary) return;
+  try {
+    await appendFile(
+      stepSummary,
+      formatSummaryMarkdown(summaries, { dryRun }),
+      "utf8",
+    );
+  } catch {
+    process.stderr.write("Could not write the GitHub job summary\n");
+  }
 }
 
 export async function main(args = process.argv.slice(2)): Promise<number> {
