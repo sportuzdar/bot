@@ -35,6 +35,10 @@ test("summarizeErrors collapses repeats, strips table breakers and caps the list
     "code-0, code-1, code-2, code-3, code-4, +3 more",
   );
   assert.equal(summarizeErrors(["x".repeat(200)]).length, 80);
+  assert.equal(
+    summarizeErrors(["robots-disallow:/[x](https://evil)*_~&"]),
+    "robots-disallow:/ x  https://evil",
+  );
 });
 
 test("needsAttention flags silent, blocked, failed and undelivered sources", () => {
@@ -109,6 +113,12 @@ test("markdown summary reports failed batches and dry runs", () => {
   assert.match(sent, /\*\*Sent:\*\* 4 candidates from 1 source\(s\), 0 new/);
   assert.match(sent, /⚠️ \| `cz-example`/);
   assert.match(sent, /2\/2 batches failed \(401\)/);
+  assert.match(sent, /0 new submissions, 2 batch\(es\) failed\./);
+  const withError = formatSummaryMarkdown(
+    [{ report: report({ errors: ["fetch:timeout"] }) }],
+    { dryRun: true },
+  );
+  assert.match(withError, /\| `fetch:timeout` \|$/m);
 
   const dry = formatSummaryMarkdown([{ report: report() }], { dryRun: true });
   assert.match(dry, /\*\*Dry run:\*\* 4 candidates .* nothing sent\./);

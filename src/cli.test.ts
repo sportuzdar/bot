@@ -25,17 +25,17 @@ test("sendBatch retries network and 5xx failures at most twice", async () => {
       { status: 200, headers: { "content-type": "application/json" } },
     );
   };
-  assert.equal(
-    (
-      await sendBatch(batch, {
-        url: "https://sportuzdar.sk/api/internal/crawler/ingest",
-        token: "secret",
-        fetch: fakeFetch,
-        sleep: async () => {},
-      })
-    ).ok,
-    true,
-  );
+  const sent = await sendBatch(batch, {
+    url: "https://sportuzdar.sk/api/internal/crawler/ingest",
+    token: "secret",
+    fetch: fakeFetch,
+    sleep: async () => {},
+  });
+  assert.deepEqual(sent, {
+    ok: true,
+    status: 200,
+    counts: { received: 0, created: 0, duplicate: 0, rejected: 0 },
+  });
   assert.equal(attempts, 3);
 });
 

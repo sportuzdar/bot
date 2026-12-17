@@ -45,7 +45,7 @@ export function summarizeErrors(errors: string[]): string {
   const counts = new Map<string, number>();
   for (const raw of errors) {
     const code = raw
-      .replace(/[\r\n|`<>]/g, " ")
+      .replace(/[^A-Za-z0-9:./@×+-]/g, " ")
       .trim()
       .slice(0, MAX_ERROR_LENGTH);
     counts.set(code, (counts.get(code) ?? 0) + 1);
@@ -57,6 +57,11 @@ export function summarizeErrors(errors: string[]): string {
   if (parts.length > shown.length)
     shown.push(`+${parts.length - shown.length} more`);
   return shown.join(", ");
+}
+
+function errorsCell(errors: string[]): string {
+  const text = summarizeErrors(errors);
+  return text ? `\`${text}\`` : "";
 }
 
 /** A source needs attention when it produced nothing or failed to deliver. */
@@ -119,7 +124,8 @@ export function formatSummaryMarkdown(
       r.emitted,
       r.stoppedBecause,
       ...(options.dryRun ? [] : [ingestCell(row)]),
-      summarizeErrors(r.errors),
+      // Inline code: no links, emphasis or HTML in the public job summary.
+      errorsCell(r.errors),
     ];
     return `| ${cells.join(" | ")} |`;
   });
@@ -128,8 +134,12 @@ export function formatSummaryMarkdown(
     (sum, row) => sum + (row.ingest?.created ?? 0),
     0,
   );
+  const failed = rows.reduce(
+    (sum, row) => sum + (row.ingest?.failedBatches ?? 0),
+    0,
+  );
   const total = options.dryRun
     ? `**Dry run:** ${emitted} candidates from ${rows.length} source(s), nothing sent.`
-    : `**Sent:** ${emitted} candidates from ${rows.length} source(s), ${created} new submissions.`;
+    : `**Sent:** ${emitted} candidates from ${rows.length} source(s), ${created} new submissions${failed ? `, ${failed} batch(es) failed` : ""}.`;
   return `### Crawl summary\n\n${total}\n\n${header}\n${body.join("\n")}\n`;
 }

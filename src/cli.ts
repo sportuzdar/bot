@@ -200,7 +200,7 @@ async function runCommand(args: string[]): Promise<number> {
         ingest.rejected += sent.counts.rejected;
       } else {
         ingest.failedBatches++;
-        ingest.lastFailureStatus = sent.status;
+        ingest.lastFailureStatus = sent.status ?? ingest.lastFailureStatus;
       }
     }
     if (!sent.ok) {
