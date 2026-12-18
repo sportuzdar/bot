@@ -61,9 +61,3 @@ jobs:
             exit 1
           fi
           pnpm bot "${args[@]}"
-      - name: Summary
-        if: always()
-        run: |
-          if [ -f batches.json ]; then
-            echo "Dry run: $(jq '[.[].candidates | length] | add // 0' batches.json) candidates in $(jq length batches.json) batches" >> "$GITHUB_STEP_SUMMARY"
-          fi
