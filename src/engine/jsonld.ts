@@ -175,7 +175,10 @@ function toCandidate(node: Json, docUrl: string): CandidateEvent | null {
 
   return {
     kind: "event",
-    externalKey: eventUrl ?? `${docUrl}#${title}`,
+    // The start day is part of the key: yearly events keep one URL, and the
+    // receiver is idempotent by key, so a bare URL would mark every later
+    // edition as already ingested. Base capped so the key stays ≤ 300 chars.
+    externalKey: `${(eventUrl ?? `${docUrl}#${title}`).slice(0, 289)}@${start.slice(0, 10)}`,
     title,
     startDate: start,
     endDate: toIsoInstant(node.endDate),

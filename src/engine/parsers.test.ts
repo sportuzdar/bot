@@ -382,3 +382,26 @@ test("nonexistent DST wall time and foreign TZID are rejected, not mis-shifted",
     [],
   );
 });
+
+test("jsonld externalKey carries the start day so yearly editions differ", () => {
+  const page = (date: string) =>
+    doc(
+      `<script type="application/ld+json">${JSON.stringify({
+        "@type": "SportsEvent",
+        name: "Horský beh",
+        startDate: date,
+        url: "https://example.cz/",
+        location: {
+          "@type": "Place",
+          name: "Hala",
+          address: { addressCountry: "CZ" },
+        },
+      })}</script>`,
+      "https://example.cz/",
+    );
+  const [a] = parseJsonLdEvents(page("2027-08-27T08:00:00+02:00"));
+  const [b] = parseJsonLdEvents(page("2028-08-25T08:00:00+02:00"));
+  assert.equal(a?.externalKey, "https://example.cz/@2027-08-27");
+  assert.equal(b?.externalKey, "https://example.cz/@2028-08-25");
+  assert.ok((a?.externalKey.length ?? 0) <= 300);
+});
