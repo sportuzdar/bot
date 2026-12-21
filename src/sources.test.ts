@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isSourceEligible, sourceDefinitionSchema } from "./sources.js";
+import {
+  isSourceEligible,
+  sourceDefinitionSchema,
+  toEngineSource,
+} from "./sources.js";
 
 const approved = {
   id: "example",
@@ -74,4 +78,42 @@ test("detailLinkPattern must be a valid, bounded regex", () => {
       .success,
     false,
   );
+});
+
+test("defaultCity is optional, trimmed, and bounded to 1-80 chars", () => {
+  const base = { ...approved, adapter: "jsonld" } as const;
+  assert.equal(sourceDefinitionSchema.parse(base).defaultCity, undefined);
+  assert.equal(
+    sourceDefinitionSchema.parse({ ...base, defaultCity: "  Plzeň " })
+      .defaultCity,
+    "Plzeň",
+  );
+  for (const bad of ["", "   ", "x".repeat(81)]) {
+    assert.equal(
+      sourceDefinitionSchema.safeParse({ ...base, defaultCity: bad }).success,
+      false,
+      JSON.stringify(bad),
+    );
+  }
+  assert.equal(
+    sourceDefinitionSchema.safeParse({ ...base, defaultCity: "x".repeat(80) })
+      .success,
+    true,
+  );
+});
+
+test("toEngineSource passes defaultCity to the JSON-LD adapter", () => {
+  const source = sourceDefinitionSchema.parse({
+    ...approved,
+    adapter: "jsonld",
+    defaultCity: "Plzeň",
+  });
+  const adapter = toEngineSource(source).adapter;
+  const html = `<script type="application/ld+json">{"@type":"SportsEvent","name":"A","startDate":"2027-01-15T18:00:00+01:00","url":"https://example.org/a/","location":{"@type":"Place","name":"V","address":{"@type":"PostalAddress","streetAddress":"Ulice 1"}}}</script>`;
+  const [e] = adapter.parse({
+    url: "https://example.org/a/",
+    contentType: "text/html",
+    body: html,
+  }) as { city: string | null }[];
+  assert.equal(e.city, "Plzeň");
 });

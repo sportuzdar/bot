@@ -405,3 +405,25 @@ test("jsonld externalKey carries the start day so yearly editions differ", () =>
   assert.equal(b?.externalKey, "https://example.cz/@2028-08-25");
   assert.ok((a?.externalKey.length ?? 0) <= 300);
 });
+
+const PLZEN_LD = `<html><script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SportsEvent","name":"Hokejový zápas","startDate":"2027-01-15T18:00:00+01:00",
+ "url":"https://example.cz/akce/hokej/",
+ "location":{"@type":"Place","name":"Zimní stadion Plzeň – LOGSPEED CZ Aréna","address":{"@type":"PostalAddress","streetAddress":"Štefánikovo náměstí 833/1, Plzeň 3"}}}
+</script></html>`;
+
+test("JSON-LD defaultCity: used only when the page has no city", () => {
+  const [plain] = parseJsonLdEvents(doc(PLZEN_LD));
+  assert.equal(plain.city, null, "no default configured: still null");
+
+  const [withDefault] = parseJsonLdEvents(doc(PLZEN_LD), {
+    defaultCity: "Plzeň",
+  });
+  assert.equal(withDefault.city, "Plzeň");
+  assert.equal(withDefault.externalKey, plain.externalKey);
+  assert.equal(withDefault.venueName, plain.venueName);
+
+  // An extracted city always wins over the default.
+  const [extracted] = parseJsonLdEvents(doc(LD), { defaultCity: "Plzeň" });
+  assert.equal(extracted.city, "Brno");
+});

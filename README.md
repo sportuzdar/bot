@@ -27,4 +27,6 @@ pnpm bot run --dry-run
 
 Sources live as JSON files in `sources/`. New entries default to disabled. A source is runnable only when all four conditions hold: it is enabled, its tier is `green`, `approvedBy` is set, and `approvedAt` is set. Before approval, an owner reviews the source terms, robots policy, allowed hosts, adapter, and request limits. Contributors must never enable a source themselves.
 
+Optional JSON-LD fields: `detailLinkPattern` and `maxDetailLinks` follow same-host detail links from list pages. `defaultCity` (1-80 chars) is used as the candidate city only when a page has no `addressLocality`; an extracted city always wins. Set it only for sources that cover a single city.
+
 The bot has no database credentials. Configured production runs send schema-versioned batches over HTTPS to the web application's crawler ingest endpoint with a bearer token; the receiver revalidates every candidate and places it in `pending_review`.
