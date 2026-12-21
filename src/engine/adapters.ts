@@ -3,7 +3,11 @@
  * `SourceAdapter` interface.
  */
 
-import { extractLinks, parseJsonLdEvents } from "./jsonld.js";
+import {
+  extractLinks,
+  parseJsonLdEvents,
+  type JsonLdParseOptions,
+} from "./jsonld.js";
 import { parseIcalEvents } from "./ical.js";
 import type { FetchedDocument, SourceAdapter } from "./types.js";
 
@@ -22,7 +26,7 @@ export function createIcalAdapter(feedUrls: string[]): SourceAdapter {
   };
 }
 
-export interface JsonLdAdapterOptions {
+export interface JsonLdAdapterOptions extends JsonLdParseOptions {
   listUrls: string[];
   /** When set, same-host links matching this pattern are also fetched
    * (bounded by the polite fetcher's page cap). Use a non-global RegExp. */
@@ -54,6 +58,10 @@ export function createJsonLdAdapter(opts: JsonLdAdapterOptions): SourceAdapter {
       }
       return docs;
     },
-    parse: parseJsonLdEvents,
+    parse: (doc) =>
+      parseJsonLdEvents(
+        doc,
+        opts.defaultCity ? { defaultCity: opts.defaultCity } : {},
+      ),
   };
 }

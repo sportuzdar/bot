@@ -10,6 +10,7 @@
   "minDelayMs": 3000,
   "detailLinkPattern": "^https://akce\\.plzen\\.eu/akce/[A-Za-z0-9_-]+/$",
   "maxDetailLinks": 19,
+  "defaultCity": "Plzeň",
   "termsUrl": "https://akce.plzen.eu/",
   "termsCheckedAt": "2026-12-16",
   "robotsCheckedAt": "2026-12-16",

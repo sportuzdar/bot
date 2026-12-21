@@ -158,7 +158,16 @@ function slugKey(title: string, start: string): string {
   return `${slug}-${start.slice(0, 10)}`;
 }
 
-function toCandidate(node: Json, docUrl: string): CandidateEvent | null {
+export interface JsonLdParseOptions {
+  /** Used only when the page yields no city of its own. */
+  defaultCity?: string;
+}
+
+function toCandidate(
+  node: Json,
+  docUrl: string,
+  opts: JsonLdParseOptions,
+): CandidateEvent | null {
   const title = cleanTitle(node.name);
   const start = toIsoInstant(node.startDate);
   if (!title || !start) return null;
@@ -182,7 +191,7 @@ function toCandidate(node: Json, docUrl: string): CandidateEvent | null {
     title,
     startDate: start,
     endDate: toIsoInstant(node.endDate),
-    city: loc.city,
+    city: loc.city ?? opts.defaultCity ?? null,
     countryCode: loc.country,
     ...(loc.foreign ? { foreignCountry: true } : {}),
     venueName: loc.venue,
@@ -196,14 +205,17 @@ function toCandidate(node: Json, docUrl: string): CandidateEvent | null {
 }
 
 /** Parse every schema.org Event in an HTML document. Never throws. */
-export function parseJsonLdEvents(doc: FetchedDocument): CandidateEvent[] {
+export function parseJsonLdEvents(
+  doc: FetchedDocument,
+  opts: JsonLdParseOptions = {},
+): CandidateEvent[] {
   try {
     const nodes = extractJsonLdBlocks(doc.body).flatMap((b) =>
       collectEventNodes(b),
     );
     const out: CandidateEvent[] = [];
     for (const n of nodes) {
-      const c = toCandidate(n, doc.url);
+      const c = toCandidate(n, doc.url, opts);
       if (c) out.push(c);
       if (out.length >= CRAWLER_LIMITS.maxCandidatesPerDocument) break;
     }

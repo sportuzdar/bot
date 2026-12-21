@@ -32,6 +32,9 @@ export const sourceDefinitionSchema = z.object({
     .refine(isCompilableRegex, "must be a valid regular expression")
     .optional(),
   maxDetailLinks: z.number().int().positive().max(100).optional(),
+  /** JSON-LD only: city used when a page carries no address locality. An
+   * extracted city always wins. Set only for single-city sources. */
+  defaultCity: z.string().trim().min(1).max(80).optional(),
 });
 
 function isCompilableRegex(value: string): boolean {
@@ -81,6 +84,7 @@ export function toEngineSource(source: SourceDefinition): SourceConfig {
         ? createIcalAdapter(source.startUrls)
         : createJsonLdAdapter({
             listUrls: source.startUrls,
+            ...(source.defaultCity ? { defaultCity: source.defaultCity } : {}),
             ...(source.detailLinkPattern
               ? {
                   detailLinkPattern: new RegExp(source.detailLinkPattern),
