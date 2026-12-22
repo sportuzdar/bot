@@ -60,8 +60,9 @@ export function applyEnrichment(
 
   const eventType: EventType | undefined = detectEventType({
     sportType: classification.sportType,
-    distances,
+    sportSource: classification.sportSource,
     title: base.title,
+    summary,
   });
 
   const notSportHints = collectNotSportHints({

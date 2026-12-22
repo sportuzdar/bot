@@ -1,34 +1,50 @@
-import type { EventType, SportType } from "../contract/crawler.js";
-import type { DistanceEntry } from "./distances.js";
+import type { EventType, SportSource, SportType } from "../contract/crawler.js";
 import { foldAscii, hasStem, hasToken } from "./sport.js";
 
+const TEAM_SPORTS: SportType[] = ["hokej", "futbal", "tenis"];
+
+/**
+ * relay > fun_run > trail_race > race > omitted. A distance alone never makes
+ * an event a race: rides, hikes and trainings keep `distances` but no type.
+ */
 export function detectEventType(input: {
   sportType?: SportType;
-  distances: DistanceEntry[];
+  sportSource?: SportSource;
   title: string;
+  summary?: string | null;
 }): EventType | undefined {
-  const f = foldAscii(input.title);
-  const hasDistance = input.distances.length > 0;
+  const f = foldAscii(`${input.title} ${input.summary ?? ""}`);
 
-  if (hasStem(f, "stafet")) return "relay";
+  if (hasStem(f, "stafet") || hasToken(f, "relay")) return "relay";
   if (
     (hasStem(f, "charitativn") && hasStem(f, "beh")) ||
     f.includes("nesoutezni beh") ||
-    f.includes("nesutazny beh")
+    f.includes("nesutazny beh") ||
+    f.includes("fun run")
   ) {
     return "fun_run";
   }
-  if (input.sportType === "trail" && hasDistance) return "trail_race";
-  if (
-    hasDistance ||
+  const team =
+    input.sportType !== undefined && TEAM_SPORTS.includes(input.sportType);
+  const raceWord =
     hasStem(f, "zavod") ||
     hasStem(f, "pretek") ||
     hasToken(f, "race") ||
     hasStem(f, "maraton") ||
+    hasStem(f, "ultramaraton") ||
     hasStem(f, "pulmaraton") ||
-    hasStem(f, "polmaraton")
+    hasStem(f, "polmaraton") ||
+    (!team &&
+      (hasStem(f, "mistrovstvi") ||
+        hasStem(f, "majstrovstv") ||
+        hasStem(f, "pohar")));
+  if (
+    input.sportType === "trail" &&
+    (raceWord ||
+      input.sportSource === "structured" ||
+      input.sportSource === "source_default")
   ) {
-    return "race";
+    return "trail_race";
   }
-  return undefined;
+  return raceWord ? "race" : undefined;
 }

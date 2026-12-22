@@ -10,7 +10,8 @@ export interface DistanceEntry {
 }
 
 const MAX_DISTANCES = 10;
-const MAX_KM = 1000;
+// Receiver stores numeric(6,3): anything above 999.999 is dropped.
+const MAX_KM = 999.999;
 
 const KM_RE = /(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:km|kilometr)(?![a-z0-9/])/gi;
 

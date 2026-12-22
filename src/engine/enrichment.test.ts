@@ -46,6 +46,7 @@ test("Plzeň cycling detail: Délka and Vstupné html fields", () => {
   });
   assert.equal(e.sportType, "cycling");
   assert.equal(e.distanceKm, 40);
+  assert.equal(e.eventType, undefined);
   assert.equal(e.distances?.[0]?.km, 40);
   assert.equal(e.price?.amount, 0);
   assert.equal(e.price?.note, "Zdarma");
@@ -92,7 +93,7 @@ test("Košice iCal: CATEGORIES and ATTACH image", () => {
 
 test("Krkonošská 70: lyže, subEvents, offers", () => {
   const body = `<script type="application/ld+json">
-{"@type":"SportsEvent","name":"Krkonošská 70","sport":"Cross-country skiing",
+{"@type":"SportsEvent","name":"Krkonošská 70","description":"Závod v běhu na lyžích","sport":"Cross-country skiing",
  "startDate":"2027-01-23T08:00:00+01:00","url":"https://www.krkonosska70.cz/",
  "subEvent":[{"name":"70 Km"},{"name":"50 Km"},{"name":"25 Km"}],
  "offers":{"price":"0","priceCurrency":"CZK","url":"https://www.krkonosska70.cz/prihlaska/"},
@@ -105,6 +106,7 @@ test("Krkonošská 70: lyže, subEvents, offers", () => {
   assert.equal(e.detection?.sportSource, "structured");
   assert.equal(e.distances?.length, 3);
   assert.equal(e.distanceKm, 70);
+  assert.equal(e.eventType, "race");
   assert.equal(e.registrationUrl, "https://www.krkonosska70.cz/prihlaska/");
 });
 
@@ -126,6 +128,7 @@ test("Beskydská sedmička: @graph organizer @id and CZK price", () => {
   assert.equal(e.organizerName, "IMOS Sport");
   assert.equal(e.price?.amount, 3490);
   assert.equal(e.price?.currency, "CZK");
+  assert.equal(e.eventType, "trail_race");
 });
 
 test("cleanTitle/cleanSummary decode double-escaped HTML", () => {
@@ -176,11 +179,7 @@ test("price field only reads a leading amount; relay beats distance race", async
   assert.deepEqual(parseHtmlPriceField("150 Kč")?.currency, "CZK");
   const { detectEventType } = await import("./event-type.js");
   assert.equal(
-    detectEventType({
-      sportType: "running",
-      distances: [{ label: "5 km", km: 5 }],
-      title: "Štafeta 4x5 km",
-    }),
+    detectEventType({ sportType: "running", title: "Štafeta 4x5 km" }),
     "relay",
   );
 });
@@ -197,11 +196,8 @@ test("distances, event types, prices and html fields on awkward input", async ()
     [42.2, 21.1],
   );
   assert.equal(extractDistancesFromText(["Rychlost 30 km/h"]).length, 0);
-  assert.equal(
-    detectEventType({ distances: [], title: "Charitativní běh" }),
-    "fun_run",
-  );
-  assert.equal(detectEventType({ distances: [], title: "Závody" }), "race");
+  assert.equal(detectEventType({ title: "Charitativní běh" }), "fun_run");
+  assert.equal(detectEventType({ title: "Závody" }), "race");
   assert.equal(parseHtmlPriceField("1 200 Kč")?.amount, 1200);
   assert.equal(parseHtmlPriceField("1 200 Kč")?.currency, "CZK");
   assert.equal(parseHtmlPriceField("3 490,- Kč")?.amount, 3490);
@@ -221,4 +217,36 @@ test("imageUrl pointing at a private host is dropped", () => {
   const body = `<script type="application/ld+json">{"@type":"Event","name":"Běh","startDate":"2027-06-01T09:00:00+02:00","url":"https://x.example/a","image":"https://127.0.0.1/a.jpg"}</script>`;
   const [e] = parseJsonLdEvents(doc(body, "https://x.example/"));
   assert.equal(e.imageUrl, undefined);
+});
+
+test("eventType: a distance alone never makes a race", async () => {
+  const { detectEventType } = await import("./event-type.js");
+  const { parseIcalEvents: ical } = await import("./ical.js");
+  const t = (title: string, sportType: string, want: string | undefined) =>
+    assert.equal(
+      detectEventType({ title, sportType: sportType as "running" }),
+      want,
+      title,
+    );
+  t("Půlmaraton Plzeň 21 km", "running", "race");
+  t("Novoroční pochod 15 km", "other", undefined);
+  t("Cyklistická vyjížďka 30-40 km", "cycling", undefined);
+  t("HC Škoda Plzeň - HC Sparta Praha", "hokej", undefined);
+  t("Pohár města", "hokej", undefined);
+  t("Pohár města 10 km", "running", "race");
+  t("Mistrovství ČR v běhu", "running", "race");
+  t("Ultramaraton Beskydy", "trail", "trail_race");
+  t("Horský běh 30 km", "trail", undefined);
+  const [e] = ical({
+    url: "https://www.sportkosice.sk/podujatie/?ical=1",
+    contentType: "text/calendar",
+    body: "BEGIN:VEVENT\nUID:m1\nSUMMARY:Charitatívny Mikulášsky beh\nDTSTART:20270601T170000Z\nURL:https://www.sportkosice.sk/podujatie/m/\nEND:VEVENT",
+  });
+  assert.equal(e.eventType, "fun_run");
+  const big = "Ride 1500 km 999 km";
+  const { extractDistancesFromText } = await import("./distances.js");
+  assert.deepEqual(
+    extractDistancesFromText([big]).map((d) => d.km),
+    [999],
+  );
 });

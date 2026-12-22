@@ -74,7 +74,7 @@ export const NOT_SPORT_HINTS = [
 
 const distanceEntrySchema = z.object({
   label: z.string().min(1).max(40),
-  km: z.number().positive().max(1000),
+  km: z.number().positive().max(999.999),
 });
 
 const priceCurrencySchema = z.enum(["EUR", "CZK"]);
@@ -110,7 +110,7 @@ export const crawlerEventCandidateSchema = z.object({
   longitude: z.number().min(-180).max(180).nullable(),
   sportType: sportTypeSchema.nullable().optional(),
   eventType: eventTypeSchema.nullable().optional(),
-  distanceKm: z.number().positive().max(1000).nullable().optional(),
+  distanceKm: z.number().positive().max(999.999).nullable().optional(),
   distances: z.array(distanceEntrySchema).max(10).nullable().optional(),
   price: crawlerPriceSchema.nullable().optional(),
   imageUrl: httpsUrl.nullable().optional(),
