@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { z } from "zod";
+import { sportTypeSchema } from "./contract/crawler.js";
 import { createIcalAdapter, createJsonLdAdapter } from "./engine/adapters.js";
 import type { SourceConfig } from "./engine/types.js";
 
@@ -35,6 +36,16 @@ export const sourceDefinitionSchema = z.object({
   /** JSON-LD only: city used when a page carries no address locality. An
    * extracted city always wins. Set only for single-city sources. */
   defaultCity: z.string().trim().min(1).max(80).optional(),
+  /** Fallback sport when structured data and keywords do not match. */
+  defaultSport: sportTypeSchema.optional(),
+  defaultSportDetail: z.string().trim().min(1).max(40).optional(),
+  /** Single-event HTML labels for distance/price fields (JSON-LD adapter). */
+  htmlFields: z
+    .object({
+      distance: z.string().trim().min(1).max(40).optional(),
+      price: z.string().trim().min(1).max(40).optional(),
+    })
+    .optional(),
 });
 
 function isCompilableRegex(value: string): boolean {
@@ -79,12 +90,29 @@ export function toEngineSource(source: SourceDefinition): SourceConfig {
     minDelayMs: source.minDelayMs,
     maxPages: source.maxPages,
     defaultCountry: source.country,
+    defaultSport: source.defaultSport,
+    defaultSportDetail: source.defaultSportDetail,
+    htmlFields: source.htmlFields,
     adapter:
       source.adapter === "ical"
-        ? createIcalAdapter(source.startUrls)
+        ? createIcalAdapter(source.startUrls, {
+            ...(source.defaultSport
+              ? { defaultSport: source.defaultSport }
+              : {}),
+            ...(source.defaultSportDetail
+              ? { defaultSportDetail: source.defaultSportDetail }
+              : {}),
+          })
         : createJsonLdAdapter({
             listUrls: source.startUrls,
             ...(source.defaultCity ? { defaultCity: source.defaultCity } : {}),
+            ...(source.defaultSport
+              ? { defaultSport: source.defaultSport }
+              : {}),
+            ...(source.defaultSportDetail
+              ? { defaultSportDetail: source.defaultSportDetail }
+              : {}),
+            ...(source.htmlFields ? { htmlFields: source.htmlFields } : {}),
             ...(source.detailLinkPattern
               ? {
                   detailLinkPattern: new RegExp(source.detailLinkPattern),

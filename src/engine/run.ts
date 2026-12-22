@@ -6,6 +6,7 @@
  */
 
 import { isSimilarTitleAndDate } from "./dedup.js";
+import { countNotSportHints, sportTypeKey } from "./enrich.js";
 import { CRAWLER_LIMITS } from "./limits.js";
 import { validateCandidate } from "./normalize.js";
 import {
@@ -66,6 +67,8 @@ async function crawlSource(
     emitted: 0,
     errors: [],
     stoppedBecause: "done",
+    sportCounts: {},
+    notSportHintCandidates: 0,
   };
   const candidates: CandidateEvent[] = [];
 
@@ -118,6 +121,12 @@ async function crawlSource(
         }
         keys.add(candidate.externalKey);
         candidates.push(candidate);
+        const sk = sportTypeKey(candidate);
+        report.sportCounts![sk] = (report.sportCounts![sk] ?? 0) + 1;
+        if (countNotSportHints(candidate) > 0) {
+          report.notSportHintCandidates =
+            (report.notSportHintCandidates ?? 0) + 1;
+        }
       }
     }
   } catch (e) {

@@ -6,6 +6,16 @@
  * `ItemList` wrappers are unwrapped.
  */
 
+import type { CrawlerPrice, SportType } from "../contract/crawler.js";
+import { applyEnrichment, type EnrichmentHints } from "./enrich.js";
+import { parseKmFromSubEventName } from "./distances.js";
+import {
+  extractHtmlLabelledFields,
+  extractHtmlPageFallbacks,
+  parseHtmlDistanceField,
+  parseHtmlPriceField,
+  type HtmlFieldLabels,
+} from "./html-page.js";
 import { CRAWLER_LIMITS } from "./limits.js";
 import {
   isForeignCountry,
@@ -21,7 +31,6 @@ import {
 } from "./sanitize.js";
 import type { CandidateEvent, FetchedDocument } from "./types.js";
 
-// Only genuine event types are accepted (FoodEvent etc. are excluded).
 const ACCEPTED = new Set(["event", "sportsevent", "sportevent", "race"]);
 
 const MAX_JSON_DEPTH = 6;
@@ -92,15 +101,112 @@ function collectEventNodes(root: unknown, depth = 0, acc: Json[] = []): Json[] {
   return acc;
 }
 
+function indexById(
+  root: unknown,
+  depth = 0,
+  map = new Map<string, Json>(),
+): Map<string, Json> {
+  if (depth > MAX_JSON_DEPTH) return map;
+  if (Array.isArray(root)) {
+    for (const item of root) indexById(item, depth + 1, map);
+    return map;
+  }
+  if (!isObj(root)) return map;
+  const id = root["@id"];
+  if (typeof id === "string" && id) {
+    const prev = map.get(id);
+    if (!prev || (typeof root.name === "string" && !prev.name)) {
+      map.set(id, root);
+    }
+  }
+  for (const value of Object.values(root)) {
+    if (typeof value === "object" && value !== null) {
+      indexById(value, depth + 1, map);
+    }
+  }
+  return map;
+}
+
 function first(v: unknown): unknown {
   return Array.isArray(v) ? v[0] : v;
 }
 
-function nameOf(v: unknown): string | null {
+function nameOf(v: unknown, idIndex?: Map<string, Json>): string | null {
   const x = first(v);
   if (typeof x === "string") return cleanShort(x);
-  if (isObj(x)) return cleanShort(x.name);
+  if (isObj(x)) {
+    if (!x.name && typeof x["@id"] === "string" && idIndex) {
+      const ref = idIndex.get(x["@id"]);
+      if (ref) return cleanShort(ref.name);
+    }
+    return cleanShort(x.name);
+  }
   return null;
+}
+
+function sportStrings(node: Json): string[] {
+  const raw = node.sport;
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out: string[] = [];
+  for (const item of list) {
+    if (typeof item === "string") out.push(item);
+    else if (isObj(item) && typeof item.name === "string") out.push(item.name);
+  }
+  return out;
+}
+
+function imageUrlOf(node: Json, docUrl: string): string | null {
+  const img = first(node.image);
+  if (typeof img === "string") return cleanUrl(img, docUrl);
+  if (isObj(img) && typeof img.url === "string") {
+    return cleanUrl(img.url, docUrl);
+  }
+  return null;
+}
+
+function priceFromOffers(node: Json): CrawlerPrice | null {
+  const offers = first(node.offers);
+  if (!isObj(offers)) return null;
+  let amount: number | null = null;
+  const rawPrice = offers.price;
+  if (
+    typeof rawPrice === "number" &&
+    Number.isFinite(rawPrice) &&
+    rawPrice >= 0
+  ) {
+    amount = rawPrice;
+  } else if (typeof rawPrice === "string" && rawPrice.trim() !== "") {
+    const n = Number(rawPrice.replace(",", ".").trim());
+    if (Number.isFinite(n) && n >= 0) amount = n;
+  }
+  if (amount !== null && amount > 10_000_000) amount = null;
+  let currency: "EUR" | "CZK" | null = null;
+  const cur = offers.priceCurrency;
+  if (typeof cur === "string") {
+    const u = cur.trim().toUpperCase();
+    if (u === "EUR" || u === "CZK") currency = u;
+  }
+  if (amount === null && currency === null) return null;
+  return { amount, currency, note: null };
+}
+
+function distancesFromSubEvents(
+  sub: unknown,
+): EnrichmentHints["subEventDistances"] {
+  const list = Array.isArray(sub) ? sub : sub ? [sub] : [];
+  const out: NonNullable<EnrichmentHints["subEventDistances"]> = [];
+  for (const item of list) {
+    const name =
+      typeof item === "string"
+        ? item
+        : isObj(item) && typeof item.name === "string"
+          ? item.name
+          : null;
+    if (!name) continue;
+    const d = parseKmFromSubEventName(name);
+    if (d) out.push(d);
+  }
+  return out;
 }
 
 function parseLocation(loc: unknown): {
@@ -161,32 +267,46 @@ function slugKey(title: string, start: string): string {
 export interface JsonLdParseOptions {
   /** Used only when the page yields no city of its own. */
   defaultCity?: string;
+  defaultSport?: SportType;
+  defaultSportDetail?: string | null;
+  htmlFields?: HtmlFieldLabels;
 }
 
-function toCandidate(
+function hintsFromNode(
   node: Json,
   docUrl: string,
   opts: JsonLdParseOptions,
-): CandidateEvent | null {
+): EnrichmentHints {
+  return {
+    structuredSports: sportStrings(node),
+    defaultSport: opts.defaultSport,
+    defaultSportDetail: opts.defaultSportDetail,
+    subEventDistances: distancesFromSubEvents(node.subEvent),
+    imageUrl: imageUrlOf(node, docUrl),
+    price: priceFromOffers(node),
+  };
+}
+
+function toBaseCandidate(
+  node: Json,
+  doc: FetchedDocument,
+  opts: JsonLdParseOptions,
+  idIndex: Map<string, Json>,
+): { base: CandidateEvent; hints: EnrichmentHints } | null {
   const title = cleanTitle(node.name);
   const start = toIsoInstant(node.startDate);
   if (!title || !start) return null;
 
   const loc = parseLocation(node.location);
-  // Event-specific URL only: never fall back to the page URL itself, or all
-  // events on one page would collapse into one. A stable fragment keeps keys
-  // distinct for pages that list several events without per-event links.
+  const docUrl = doc.url;
   const eventUrl =
     cleanUrl(node.url, docUrl) ??
     cleanUrl(`${docUrl}#${slugKey(title, start)}`, undefined, true);
   const offers = first(node.offers);
   const registrationUrl = isObj(offers) ? cleanUrl(offers.url, docUrl) : null;
 
-  return {
+  const base: CandidateEvent = {
     kind: "event",
-    // The start day is part of the key: yearly events keep one URL, and the
-    // receiver is idempotent by key, so a bare URL would mark every later
-    // edition as already ingested. Base capped so the key stays ≤ 300 chars.
     externalKey: `${(eventUrl ?? `${docUrl}#${title}`).slice(0, 289)}@${start.slice(0, 10)}`,
     title,
     startDate: start,
@@ -195,13 +315,54 @@ function toCandidate(
     countryCode: loc.country,
     ...(loc.foreign ? { foreignCountry: true } : {}),
     venueName: loc.venue,
-    organizerName: nameOf(node.organizer),
+    organizerName: nameOf(node.organizer, idIndex),
     eventUrl,
     registrationUrl,
     summary: cleanSummary(node.description),
     latitude: loc.lat,
     longitude: loc.lon,
   };
+
+  return { base, hints: hintsFromNode(node, docUrl, opts) };
+}
+
+function enrichSingleEventPage(
+  items: { base: CandidateEvent; hints: EnrichmentHints }[],
+  doc: FetchedDocument,
+  opts: JsonLdParseOptions,
+): CandidateEvent[] {
+  if (items.length !== 1) {
+    return items.map(({ base, hints }) => applyEnrichment(base, hints));
+  }
+  const { base, hints } = items[0]!;
+  const fallbacks = extractHtmlPageFallbacks(doc.body, doc.url);
+  const merged: EnrichmentHints = { ...hints };
+  if (!base.summary?.trim()) {
+    merged.summaryOverride = fallbacks.summaryFallback;
+  }
+  if (!merged.imageUrl) {
+    merged.imageUrl = fallbacks.ogImageUrl;
+  }
+  if (opts.htmlFields) {
+    const labelled = extractHtmlLabelledFields(doc.body, opts.htmlFields);
+    const dist = parseHtmlDistanceField(labelled.distanceText);
+    if (dist) {
+      merged.subEventDistances = mergeSubEvents(merged.subEventDistances, [
+        dist,
+      ]);
+    }
+    const htmlPrice = parseHtmlPriceField(labelled.priceText);
+    if (htmlPrice && !merged.price) merged.price = htmlPrice;
+  }
+  const summary = merged.summaryOverride ?? base.summary;
+  return [applyEnrichment({ ...base, summary }, merged)];
+}
+
+function mergeSubEvents(
+  a: EnrichmentHints["subEventDistances"],
+  b: { label: string; km: number }[],
+): EnrichmentHints["subEventDistances"] {
+  return [...(a ?? []), ...b];
 }
 
 /** Parse every schema.org Event in an HTML document. Never throws. */
@@ -210,16 +371,18 @@ export function parseJsonLdEvents(
   opts: JsonLdParseOptions = {},
 ): CandidateEvent[] {
   try {
-    const nodes = extractJsonLdBlocks(doc.body).flatMap((b) =>
-      collectEventNodes(b),
-    );
-    const out: CandidateEvent[] = [];
+    const blocks = extractJsonLdBlocks(doc.body);
+    const idIndex = new Map<string, Json>();
+    for (const b of blocks) indexById(b, 0, idIndex);
+
+    const nodes = blocks.flatMap((b) => collectEventNodes(b));
+    const items: { base: CandidateEvent; hints: EnrichmentHints }[] = [];
     for (const n of nodes) {
-      const c = toCandidate(n, doc.url, opts);
-      if (c) out.push(c);
-      if (out.length >= CRAWLER_LIMITS.maxCandidatesPerDocument) break;
+      const c = toBaseCandidate(n, doc, opts, idIndex);
+      if (c) items.push(c);
+      if (items.length >= CRAWLER_LIMITS.maxCandidatesPerDocument) break;
     }
-    return out;
+    return enrichSingleEventPage(items, doc, opts);
   } catch {
     return [];
   }

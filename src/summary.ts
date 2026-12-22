@@ -85,6 +85,19 @@ function ingestCell(row: SourceSummary): string {
   return `${base}, ${ingest.failedBatches}/${ingest.batches} batches failed${status}`;
 }
 
+function sportSummary(report: SourceReport): string {
+  const counts = report.sportCounts;
+  if (!counts || Object.keys(counts).length === 0) return "";
+  const parts = Object.entries(counts)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, n]) => `${k} ${n}`);
+  const hints =
+    report.notSportHintCandidates && report.notSportHintCandidates > 0
+      ? `; notSportHints ${report.notSportHintCandidates}`
+      : "";
+  return `; sports ${parts.join(", ")}${hints}`;
+}
+
 export function formatSummaryText(
   rows: SourceSummary[],
   options: { dryRun: boolean },
@@ -98,6 +111,7 @@ export function formatSummaryText(
     const errors = summarizeErrors(r.errors);
     lines.push(
       `${needsAttention(row) ? "!" : "-"} ${r.sourceId}: pages ${r.pagesFetched}, parsed ${r.candidatesParsed}, rejected ${r.rejected}, dup ${r.duplicates}, emitted ${r.emitted}, stop ${r.stoppedBecause}` +
+        sportSummary(r) +
         (ingest ? `; ingest ${ingest}` : "") +
         (errors ? `; errors ${errors}` : ""),
     );
@@ -105,13 +119,18 @@ export function formatSummaryText(
   return `${lines.join("\n")}\n`;
 }
 
+function sportMarkdownCell(report: SourceReport): string {
+  const text = sportSummary(report).replace(/^; sports /, "");
+  return text ? `\`${text}\`` : "";
+}
+
 export function formatSummaryMarkdown(
   rows: SourceSummary[],
   options: { dryRun: boolean },
 ): string {
   const header = options.dryRun
-    ? "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Errors |\n|---|---|---|---|---|---|---|---|---|"
-    : "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Ingest | Errors |\n|---|---|---|---|---|---|---|---|---|---|";
+    ? "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Sports | Errors |\n|---|---|---|---|---|---|---|---|---|---|"
+    : "| | Source | Pages | Parsed | Rejected | Dup | Emitted | Stop | Sports | Ingest | Errors |\n|---|---|---|---|---|---|---|---|---|---|---|";
   const body = rows.map((row) => {
     const r = row.report;
     const cells = [
@@ -123,6 +142,7 @@ export function formatSummaryMarkdown(
       r.duplicates,
       r.emitted,
       r.stoppedBecause,
+      sportMarkdownCell(r),
       ...(options.dryRun ? [] : [ingestCell(row)]),
       // Inline code: no links, emphasis or HTML in the public job summary.
       errorsCell(r.errors),

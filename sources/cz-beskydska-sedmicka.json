@@ -8,6 +8,7 @@
   "allowedHosts": ["www.beskydskasedmicka.cz"],
   "maxPages": 1,
   "minDelayMs": 3000,
+  "defaultSport": "trail",
   "termsUrl": "https://www.beskydskasedmicka.cz/gdpr/",
   "termsCheckedAt": "2026-12-16",
   "robotsCheckedAt": "2026-12-16",

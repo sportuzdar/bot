@@ -46,3 +46,31 @@ test("unknown schema versions are rejected", () => {
     false,
   );
 });
+
+test("legacy candidates without enrichment fields still validate", () => {
+  assert.ok(
+    crawlerIngestRequestSchema.safeParse({
+      schemaVersion: 1,
+      source: { id: "example", name: "Example" },
+      fetchedAt: "2026-11-25T12:00:00.000Z",
+      candidates: [
+        {
+          kind: "event",
+          externalKey: "legacy-1",
+          title: "Legacy",
+          startDate: "2027-05-15T08:00:00.000Z",
+          endDate: null,
+          city: null,
+          countryCode: "SK",
+          venueName: null,
+          organizerName: null,
+          eventUrl: "https://example.org/e/1",
+          registrationUrl: null,
+          summary: null,
+          latitude: null,
+          longitude: null,
+        },
+      ],
+    }).success,
+  );
+});
