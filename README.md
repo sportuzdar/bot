@@ -35,4 +35,4 @@ The bot has no database credentials. Configured production runs send schema-vers
 
 ### Event type and distances
 
-`eventType` is set only from words, never from a distance alone: `relay` (štafeta/relay), `fun_run` (charitatívny/nesoutěžní běh), `trail_race` (trail with a race word, or a structured/source-default trail sport), `race` (závod, preteky, race, maraton, mistrovství, pohár; not for hockey/football/tennis fixtures). Otherwise the key is omitted. `distanceKm` and `distances[].km` are capped at 999.999 (the receiver stores numeric(6,3)).
+`eventType` is set only from words, never from a distance alone: `relay` (štafeta/relay in the title only), `fun_run` (charitatívny/nesoutěžní běh in the title only), `trail_race` (trail with a race word, or a structured/source-default trail sport), `race` (závod, preteky, race, maraton, mistrovství, pohár; not for hockey/football/tennis fixtures). Otherwise the key is omitted. `distanceKm` and `distances[].km` are capped at 999.999 (the receiver stores numeric(6,3)).

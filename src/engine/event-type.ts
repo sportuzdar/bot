@@ -13,14 +13,17 @@ export function detectEventType(input: {
   title: string;
   summary?: string | null;
 }): EventType | undefined {
+  // relay / fun_run: title only (a description mentioning relay teams or
+  // charity must not flip the type). Race words may come from either.
+  const t = foldAscii(input.title);
   const f = foldAscii(`${input.title} ${input.summary ?? ""}`);
 
-  if (hasStem(f, "stafet") || hasToken(f, "relay")) return "relay";
+  if (hasStem(t, "stafet") || hasToken(t, "relay")) return "relay";
   if (
-    (hasStem(f, "charitativn") && hasStem(f, "beh")) ||
-    f.includes("nesoutezni beh") ||
-    f.includes("nesutazny beh") ||
-    f.includes("fun run")
+    (hasStem(t, "charitativn") && hasStem(t, "beh")) ||
+    t.includes("nesoutezni beh") ||
+    t.includes("nesutazny beh") ||
+    t.includes("fun run")
   ) {
     return "fun_run";
   }

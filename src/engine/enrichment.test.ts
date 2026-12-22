@@ -250,3 +250,28 @@ test("eventType: a distance alone never makes a race", async () => {
     [999],
   );
 });
+
+test("relay and fun_run come from the title only", async () => {
+  const { detectEventType } = await import("./event-type.js");
+  assert.equal(
+    detectEventType({
+      sportType: "trail",
+      sportSource: "structured",
+      title: "IMOS Beskydská sedmička 2027 (18. ročník)",
+      summary: "Ultratrailový závod jednotlivců a dvoučlenných štafet",
+    }),
+    "trail_race",
+  );
+  assert.equal(
+    detectEventType({ sportType: "running", title: "Štafetový běh Plzní" }),
+    "relay",
+  );
+  assert.equal(
+    detectEventType({
+      sportType: "running",
+      title: "Podzimní běh",
+      summary: "Charitativní běh pro děti",
+    }),
+    undefined,
+  );
+});
