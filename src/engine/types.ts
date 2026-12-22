@@ -1,5 +1,11 @@
+import type {
+  CrawlerPrice,
+  EventType,
+  SportType,
+} from "../contract/crawler.js";
+
 /**
- * Crawler core types (Phase B, slice B1).
+ * Crawler core types (Phase B).
  *
  * Everything here is pure data + interfaces. Network, DB and clock are
  * injected, so the core is testable with fixtures only.
@@ -36,6 +42,29 @@ export interface CandidateEvent {
   summary: string | null;
   latitude: number | null;
   longitude: number | null;
+  sportType?: SportType | null;
+  eventType?: EventType | null;
+  distanceKm?: number | null;
+  distances?: { label: string; km: number }[] | null;
+  price?: CrawlerPrice | null;
+  imageUrl?: string | null;
+  detection?: {
+    sportDetail: string | null;
+    sportSource:
+      | "structured"
+      | "source_default"
+      | "title"
+      | "description"
+      | "venue"
+      | "none";
+    confidence: "high" | "medium" | "low";
+    notSportHints?: (
+      | "no_sport_signal"
+      | "lecture_or_party_word"
+      | "long_date_range"
+      | "no_venue"
+    )[];
+  } | null;
   /** Engine-internal: an explicit non-SK/CZ country was present. Never emitted. */
   foreignCountry?: boolean;
 }
@@ -72,6 +101,9 @@ export interface SourceConfig {
   maxPages?: number;
   /** Fallback country when the document does not say. */
   defaultCountry?: CountryCode;
+  defaultSport?: SportType;
+  defaultSportDetail?: string;
+  htmlFields?: { distance?: string; price?: string };
   adapter: SourceAdapter;
 }
 
@@ -103,6 +135,10 @@ export interface SourceReport {
   errors: string[];
   stoppedBecause:
     "done" | "page-cap" | "run-cap" | "candidate-cap" | "robots" | "error";
+  /** Emitted candidates grouped by sportType (counts only). */
+  sportCounts?: Record<string, number>;
+  /** Emitted candidates with at least one notSportHints entry. */
+  notSportHintCandidates?: number;
 }
 
 export interface SourceResult {

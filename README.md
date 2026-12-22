@@ -29,4 +29,6 @@ Sources live as JSON files in `sources/`. New entries default to disabled. A sou
 
 Optional JSON-LD fields: `detailLinkPattern` and `maxDetailLinks` follow same-host detail links from list pages. `defaultCity` (1-80 chars) is used as the candidate city only when a page has no `addressLocality`; an extracted city always wins. Set it only for sources that cover a single city.
 
+Optional enrichment fields: `defaultSport` (one of the crawler sport types) and `defaultSportDetail` (≤40 chars) apply when structured data (JSON-LD `sport`, iCal CATEGORIES) names no recognised sport; they take precedence over title/description keywords, so set them only for single-sport sources. `htmlFields` maps on-page labels to distance and price parsing on single-event detail pages (`distance`, `price` keys, each ≤40 chars), e.g. `Délka` and `Vstupné` on Plzeň sport detail pages.
+
 The bot has no database credentials. Configured production runs send schema-versioned batches over HTTPS to the web application's crawler ingest endpoint with a bearer token; the receiver revalidates every candidate and places it in `pending_review`.

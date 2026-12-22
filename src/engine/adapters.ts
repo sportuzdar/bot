@@ -8,11 +8,14 @@ import {
   parseJsonLdEvents,
   type JsonLdParseOptions,
 } from "./jsonld.js";
-import { parseIcalEvents } from "./ical.js";
+import { parseIcalEvents, type IcalParseOptions } from "./ical.js";
 import type { FetchedDocument, SourceAdapter } from "./types.js";
 
 /** iCal feed(s): one document per feed URL. */
-export function createIcalAdapter(feedUrls: string[]): SourceAdapter {
+export function createIcalAdapter(
+  feedUrls: string[],
+  opts: IcalParseOptions = {},
+): SourceAdapter {
   return {
     fetchList: async (ctx) => {
       const docs: FetchedDocument[] = [];
@@ -22,12 +25,15 @@ export function createIcalAdapter(feedUrls: string[]): SourceAdapter {
       }
       return docs;
     },
-    parse: parseIcalEvents,
+    parse: (doc) => parseIcalEvents(doc, opts),
   };
 }
 
 export interface JsonLdAdapterOptions extends JsonLdParseOptions {
   listUrls: string[];
+  defaultSport?: JsonLdParseOptions["defaultSport"];
+  defaultSportDetail?: JsonLdParseOptions["defaultSportDetail"];
+  htmlFields?: JsonLdParseOptions["htmlFields"];
   /** When set, same-host links matching this pattern are also fetched
    * (bounded by the polite fetcher's page cap). Use a non-global RegExp. */
   detailLinkPattern?: RegExp;
@@ -58,10 +64,6 @@ export function createJsonLdAdapter(opts: JsonLdAdapterOptions): SourceAdapter {
       }
       return docs;
     },
-    parse: (doc) =>
-      parseJsonLdEvents(
-        doc,
-        opts.defaultCity ? { defaultCity: opts.defaultCity } : {},
-      ),
+    parse: (doc) => parseJsonLdEvents(doc, opts),
   };
 }

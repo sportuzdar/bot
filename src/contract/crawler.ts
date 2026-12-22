@@ -21,6 +21,78 @@ const httpsUrl = z
   );
 const isoInstant = z.string().max(40).datetime({ offset: true });
 
+export const SPORT_TYPES = [
+  "running",
+  "cycling",
+  "triathlon",
+  "swimming",
+  "multisport",
+  "other",
+  "trail",
+  "lyze",
+  "futbal",
+  "hokej",
+  "tenis",
+] as const;
+export const sportTypeSchema = z.enum(SPORT_TYPES);
+export type SportType = z.infer<typeof sportTypeSchema>;
+
+export const EVENT_TYPES = [
+  "race",
+  "training",
+  "expo",
+  "camp",
+  "other",
+  "fun_run",
+  "trail_race",
+  "relay",
+] as const;
+export const eventTypeSchema = z.enum(EVENT_TYPES);
+export type EventType = z.infer<typeof eventTypeSchema>;
+
+export const SPORT_SOURCES = [
+  "structured",
+  "source_default",
+  "title",
+  "description",
+  "venue",
+  "none",
+] as const;
+export const sportSourceSchema = z.enum(SPORT_SOURCES);
+export type SportSource = z.infer<typeof sportSourceSchema>;
+
+export const SPORT_CONFIDENCE = ["high", "medium", "low"] as const;
+export const sportConfidenceSchema = z.enum(SPORT_CONFIDENCE);
+export type SportConfidence = z.infer<typeof sportConfidenceSchema>;
+
+export const NOT_SPORT_HINTS = [
+  "no_sport_signal",
+  "lecture_or_party_word",
+  "long_date_range",
+  "no_venue",
+] as const;
+
+const distanceEntrySchema = z.object({
+  label: z.string().min(1).max(40),
+  km: z.number().positive().max(1000),
+});
+
+const priceCurrencySchema = z.enum(["EUR", "CZK"]);
+
+export const crawlerPriceSchema = z.object({
+  amount: z.number().nonnegative().nullable(),
+  currency: priceCurrencySchema.nullable(),
+  note: z.string().max(120).nullable(),
+});
+export type CrawlerPrice = z.infer<typeof crawlerPriceSchema>;
+
+const detectionSchema = z.object({
+  sportDetail: z.string().max(40).nullable(),
+  sportSource: sportSourceSchema,
+  confidence: sportConfidenceSchema,
+  notSportHints: z.array(z.enum(NOT_SPORT_HINTS)).max(5).optional(),
+});
+
 export const crawlerEventCandidateSchema = z.object({
   kind: z.literal("event"),
   externalKey: z.string().min(1).max(300),
@@ -36,6 +108,13 @@ export const crawlerEventCandidateSchema = z.object({
   summary: z.string().max(600).nullable(),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
+  sportType: sportTypeSchema.nullable().optional(),
+  eventType: eventTypeSchema.nullable().optional(),
+  distanceKm: z.number().positive().max(1000).nullable().optional(),
+  distances: z.array(distanceEntrySchema).max(10).nullable().optional(),
+  price: crawlerPriceSchema.nullable().optional(),
+  imageUrl: httpsUrl.nullable().optional(),
+  detection: detectionSchema.nullable().optional(),
 });
 export type CrawlerEventCandidate = z.infer<typeof crawlerEventCandidateSchema>;
 

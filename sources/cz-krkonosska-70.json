@@ -8,6 +8,7 @@
   "allowedHosts": ["www.krkonosska70.cz"],
   "maxPages": 1,
   "minDelayMs": 3000,
+  "defaultSport": "lyze",
   "termsUrl": "https://www.krkonosska70.cz/",
   "termsCheckedAt": "2026-12-16",
   "robotsCheckedAt": "2026-12-16",

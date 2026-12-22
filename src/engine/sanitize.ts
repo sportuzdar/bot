@@ -64,7 +64,9 @@ export function cleanText(value: unknown, maxChars: number): string | null {
   if (typeof value !== "string") return null;
   // Bound work before any processing: untrusted input can be ~MBs.
   let t = value.length > 20_000 ? value.slice(0, 20_000) : value;
-  t = t.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (m) => ENTITIES[m] ?? m);
+  for (let pass = 0; pass < 2; pass++) {
+    t = t.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (m) => ENTITIES[m] ?? m);
+  }
   t = stripMarkup(t);
   t = t.replace(/&(lt|gt);/g, " ").replace(/[<>]/g, " ");
   t = t.replace(CONTROL_CHARS, " ");

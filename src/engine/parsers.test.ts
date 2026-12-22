@@ -314,13 +314,11 @@ test("sanitizer is linear on hostile input and survives double-encoding", () => 
   parseJsonLdEvents(doc("<script ".repeat(60_000)));
   extractLinks("<a ".repeat(100_000), "https://example.cz/", /x/, 10);
   assert.ok(Date.now() - t0 < 3000, "no quadratic blow-up");
-  assert.equal(
-    cleanText(
-      "&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;",
-      100,
-    )?.includes("<"),
-    false,
+  const stripped = cleanText(
+    "&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;",
+    100,
   );
+  assert.ok(stripped === null || !stripped.includes("<"));
   assert.ok(
     !/script&gt;|&lt;script/i.test(
       cleanText("&amp;lt;script&amp;gt;x", 100) ?? "",

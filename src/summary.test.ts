@@ -19,6 +19,8 @@ function report(overrides: Partial<SourceReport> = {}): SourceReport {
     emitted: 4,
     errors: [],
     stoppedBecause: "done",
+    sportCounts: { running: 2, hokej: 2 },
+    notSportHintCandidates: 1,
     ...overrides,
   };
 }
@@ -90,7 +92,7 @@ test("text summary lists every source with counts and ingest results", () => {
   assert.match(text, /^Run summary \(sent\), 2 source\(s\):/);
   assert.match(
     text,
-    /- cz-example: pages 3, parsed 5, rejected 1, dup 0, emitted 4, stop done; ingest 3 new, 1 dup, 0 rej/,
+    /- cz-example: pages 3, parsed 5, rejected 1, dup 0, emitted 4, stop done; sports hokej 2, running 2; notSportHints 1; ingest 3 new, 1 dup, 0 rej/,
   );
   assert.match(text, /! sk-silent: .*stop error; .*errors fetch:http:403/);
 });

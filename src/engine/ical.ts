@@ -6,6 +6,8 @@
  * all-day (end is exclusive per RFC, converted to the last day).
  */
 
+import type { SportType } from "../contract/crawler.js";
+import { applyEnrichment, type EnrichmentHints } from "./enrich.js";
 import { CRAWLER_LIMITS } from "./limits.js";
 import {
   isForeignCountry,
@@ -94,7 +96,15 @@ function icalDate(p: Prop, allDayEnd = false): string | null {
   return toIsoInstant(`${y}-${mo}-${da}T${h}:${mi}:${s ?? "00"}`);
 }
 
-export function parseIcalEvents(doc: FetchedDocument): CandidateEvent[] {
+export interface IcalParseOptions {
+  defaultSport?: SportType;
+  defaultSportDetail?: string | null;
+}
+
+export function parseIcalEvents(
+  doc: FetchedDocument,
+  opts: IcalParseOptions = {},
+): CandidateEvent[] {
   try {
     const lines = unfold(doc.body);
     const out: CandidateEvent[] = [];
@@ -108,7 +118,7 @@ export function parseIcalEvents(doc: FetchedDocument): CandidateEvent[] {
       if (up === "END:VEVENT") {
         if (cur) {
           try {
-            const c = vevent(cur, doc.url);
+            const c = vevent(cur, doc.url, opts);
             if (c) out.push(c);
           } catch {
             // One malformed VEVENT must not drop the rest of the feed.
@@ -129,7 +139,38 @@ export function parseIcalEvents(doc: FetchedDocument): CandidateEvent[] {
   }
 }
 
-function vevent(props: Prop[], feedUrl: string): CandidateEvent | null {
+function categoriesOf(props: Prop[]): string[] {
+  const cat = props.find((p) => p.name === "CATEGORIES");
+  if (!cat) return [];
+  return unescapeText(cat.value)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function attachImage(props: Prop[]): string | null {
+  const attach = props.find((p) => p.name === "ATTACH");
+  if (!attach) return null;
+  const url = cleanUrl(unescapeText(attach.value));
+  if (!url) return null;
+  // Reference only; accept images, never PDFs or other attachments.
+  const fmt = (attach.params.FMTTYPE ?? "").toLowerCase();
+  if (fmt.startsWith("image/")) return url;
+  if (fmt) return null;
+  try {
+    return /\.(jpe?g|png|webp|gif|avif)$/i.test(new URL(url).pathname)
+      ? url
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function vevent(
+  props: Prop[],
+  feedUrl: string,
+  opts: IcalParseOptions,
+): CandidateEvent | null {
   const get = (n: string) => props.find((p) => p.name === n);
   const status = get("STATUS")?.value.trim().toUpperCase();
   if (status === "CANCELLED") return null;
@@ -155,7 +196,7 @@ function vevent(props: Prop[], feedUrl: string): CandidateEvent | null {
   const country = normalizeCountry(countryText);
   const foreign = isForeignCountry(countryText) && location!.includes(",");
 
-  return {
+  const base: CandidateEvent = {
     kind: "event",
     externalKey: uid,
     title,
@@ -172,4 +213,12 @@ function vevent(props: Prop[], feedUrl: string): CandidateEvent | null {
     latitude: geo ? cleanCoordinate(geo[0], -90, 90) : null,
     longitude: geo ? cleanCoordinate(geo[1], -180, 180) : null,
   };
+
+  const hints: EnrichmentHints = {
+    structuredSports: categoriesOf(props),
+    defaultSport: opts.defaultSport,
+    defaultSportDetail: opts.defaultSportDetail,
+    imageUrl: attachImage(props),
+  };
+  return applyEnrichment(base, hints);
 }
